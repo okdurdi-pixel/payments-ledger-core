@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledgercore — double-entry payments ledger</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,-apple-system,'Segoe UI',sans-serif;background:#fafafa;color:#18181b;font-size:14px}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace}
+header{height:52px;background:#fff;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;gap:16px;padding:0 20px}
+.logo{width:28px;height:28px;border:1px solid #d4d4d8;border-radius:8px;display:grid;place-items:center;color:#0f766e}
+header h1{font-size:15px;margin:0;font-weight:600}header .sub{color:#71717a;font-size:12px}
+header .spacer{flex:1}.tag{font-size:11px;border:1px solid #e4e4e7;border-radius:999px;padding:3px 10px;color:#52525b;background:#fff}
+.layout{display:grid;grid-template-columns:208px 1fr 340px;min-height:calc(100vh - 52px)}
+nav{border-right:1px solid #e4e4e7;background:#fff;padding:16px 12px}
+nav .h{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#a1a1aa;margin:8px}
+nav a{display:flex;gap:8px;align-items:center;padding:7px 8px;border-radius:6px;color:#3f3f46;text-decoration:none;font-size:13px}
+nav a.on{background:#f4f4f5;color:#18181b;font-weight:500}
+main{padding:20px;min-width:0}aside{border-left:1px solid #e4e4e7;background:#fff;padding:20px}
+.card{background:#fff;border:1px solid #e4e4e7;border-radius:10px;padding:16px;margin-bottom:16px}
+.card h2{font-size:13px;margin:0 0 4px;font-weight:600}.card p{color:#71717a;font-size:12px;margin:0 0 12px;line-height:1.5}
+aside h2{font-size:13px;margin:0 0 12px}
+button{background:#0f766e;color:#fff;border:1px solid #0f766e;border-radius:8px;padding:7px 14px;font-size:13px;font-weight:500;cursor:pointer;font-family:inherit}
+button.ghost{background:#fff;color:#18181b;border-color:#d4d4d8}
+button.small{padding:3px 10px;font-size:12px}
+button:hover{opacity:.9}button:disabled{opacity:.45;cursor:default}
+label{display:block;font-size:12px;color:#52525b;margin:12px 0 4px}
+select,input[type=number],input[type=text]{width:100%;padding:7px;border:1px solid #d4d4d8;border-radius:8px;font-family:inherit;font-size:13px;background:#fff}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;color:#71717a;font-weight:500;padding:6px 8px;border-bottom:1px solid #e4e4e7}
+td{padding:6px 8px;border-bottom:1px solid #f4f4f5;vertical-align:top}
+.num{text-align:right;font-family:'IBM Plex Mono',monospace}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.kpi{background:#fff;border:1px solid #e4e4e7;border-radius:10px;padding:12px 16px}
+.kpi .v{font-size:20px;font-weight:600;font-family:'IBM Plex Mono',monospace}
+.kpi .k{font-size:11px;color:#71717a;text-transform:uppercase;letter-spacing:.06em;margin-top:2px}
+.ok{color:#0f766e}.err{color:#b91c1c}.muted{color:#71717a}
+.log{font-family:'IBM Plex Mono',monospace;font-size:11.5px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+.journal{border:1px solid #e4e4e7;border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.journal .head{display:flex;justify-content:space-between;align-items:center;font-size:12px}
+@media(max-width:1000px){.layout{grid-template-columns:1fr}nav,aside{border:0}}
+</style></head><body>
+<header>
+  <div class="logo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></div>
+  <h1>Ledgercore</h1><span class="sub">double-entry payments ledger — transfer simulator</span>
+  <div class="spacer"></div><span class="tag">integer minor units</span><span class="tag">runs locally</span>
+</header>
+<div class="layout">
+<nav>
+  <div class="h">Ledger</div>
+  <a class="on" href="#"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg>Transfers</a>
+  <a href="#journals"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>Journals</a>
+  <a href="#proof"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Balance proof</a>
+  <div class="h">Core rules</div>
+  <a href="#">Debits = credits</a><a href="#">Idempotent postings</a><a href="#">Holds vs available</a><a href="#">Reversals, never edits</a>
+</nav>
+<main>
+  <div class="kpis">
+    <div class="kpi"><div class="v" id="kJournals">0</div><div class="k">Journals posted</div></div>
+    <div class="kpi"><div class="v" id="kTrial">0</div><div class="k">Trial balance sum</div></div>
+    <div class="kpi"><div class="v" id="kHeld">Rs 0</div><div class="k">Held (pre-auth)</div></div>
+    <div class="kpi"><div class="v" id="kAudit">0</div><div class="k">Audit records</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Accounts</h2>
+    <p>Posted is settled money. Held is authorised but not captured. Available is what the funds check uses.</p>
+    <table><thead><tr><th>Account</th><th>Type</th><th class="num">Posted</th><th class="num">Held</th><th class="num">Available</th></tr></thead>
+    <tbody id="accounts"></tbody></table>
+  </div>
+
+  <div class="card">
+    <h2>Post a transfer</h2>
+    <p>Each transfer posts one balanced journal. Add a fee to see a three-line split. Retrying with the same idempotency key returns the original journal.</p>
+    <div class="row">
+      <div><label>From</label><select id="from"></select></div>
+      <div><label>To</label><select id="to"></select></div>
+    </div>
+    <div class="row">
+      <div><label>Amount (Rs)</label><input type="number" id="amount" value="100" min="1"></div>
+      <div><label>Fee to revenue:fees (%)</label><input type="number" id="fee" value="1" min="0" max="50"></div>
+    </div>
+    <label>Idempotency key</label>
+    <input type="text" id="idem" class="mono">
+    <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+      <button id="postBtn">Post journal</button>
+      <button class="ghost" id="retryBtn">Retry same key + payload</button>
+      <button class="ghost" id="newKeyBtn">New key</button>
+    </div>
+    <div class="log" id="postMsg" style="margin-top:12px"></div>
+  </div>
+
+  <div class="card">
+    <h2>Holds (pre-authorisation)</h2>
+    <p>Place a hold on wallet:asha, capture part of it to wallet:ravi, release the remainder.</p>
+    <div class="row">
+      <div><label>Hold amount (Rs)</label><input type="number" id="holdAmt" value="200" min="1"></div>
+      <div><label>Capture amount (Rs)</label><input type="number" id="capAmt" value="125" min="1"></div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+      <button id="holdBtn">Place hold</button>
+      <button class="ghost" id="captureBtn">Capture</button>
+      <button class="ghost" id="releaseBtn">Release remainder</button>
+    </div>
+    <div class="log" id="holdMsg" style="margin-top:12px"></div>
+  </div>
+
+  <div class="card" id="journals">
+    <h2>Journal log</h2>
+    <p>Append-only. Corrections are mirror journals linked to the original.</p>
+    <div id="journalList"></div>
+  </div>
+</main>
+<aside>
+  <h2 id="proof">Balance proof</h2>
+  <p class="muted" style="font-size:12px;line-height:1.5">Recomputes every balance from the journal log alone and diffs it against the cached values. Trial balance must sum to zero.</p>
+  <button id="proofBtn" style="width:100%">Run balance proof</button>
+  <div class="log" id="proofOut" style="margin-top:12px"></div>
+  <h2 style="margin-top:24px">Audit trail</h2>
+  <div class="log" id="auditLog"></div>
+</aside>
+</div>
+<script>
+"use strict";
+// Real double-entry logic mirroring src/ledgercore/ledger.py.
+const TYPES={asset:1,expense:1,liability:0,equity:0,revenue:0}; // 1 = debit-normal
+const accounts={}, signed={}, journals=[], holds=[], audit=[];
+const idemRegistry=new Map(); let seq=0;
+function openAccount(id,type,allowOD){accounts[id]={id,type,allowOD:!!allowOD};signed[id]=0;log("account_opened",id);}
+function log(event,detail){audit.push({seq:audit.length,event,detail});}
+function held(id){return holds.filter(h=>h.account===id&&h.status==="active").reduce((s,h)=>s+h.remaining,0);}
+function balance(id){const a=accounts[id];const posted=TYPES[a.type]?signed[id]:-signed[id];const h=held(id);return{posted,held:h,available:posted-h};}
+function payloadKey(lines,memo){return JSON.stringify({lines,memo});}
+function post(lines,idemKey,memo,opts){
+  opts=opts||{};
+  const debits=lines.reduce((s,l)=>s+(l.debit||0),0),credits=lines.reduce((s,l)=>s+(l.credit||0),0);
+  const pk=payloadKey(lines,memo);
+  if(idemRegistry.has(idemKey)){
+    const prior=idemRegistry.get(idemKey);
+    if(prior.payload!==pk)throw new Error("IdempotencyConflict: key reused with a different payload");
+    return{journal:prior.journal,duplicate:true};
+  }
+  if(lines.length<2||debits!==credits||debits===0)throw new Error("UnbalancedJournal: debits "+debits+" != credits "+credits);
+  const deltas={};
+  for(const l of lines){if(!accounts[l.account])throw new Error("unknown account "+l.account);
+    deltas[l.account]=(deltas[l.account]||0)+(l.debit||0)-(l.credit||0);}
+  for(const id in deltas){const a=accounts[id];if(a.allowOD)continue;
+    const ns=signed[id]+deltas[id];const posted=TYPES[a.type]?ns:-ns;
+    let h=held(id);if(opts.holdCredit&&opts.holdCredit[0]===id)h-=opts.holdCredit[1];
+    if(posted-h<0)throw new Error("InsufficientFunds: "+id+" available would go negative");}
+  const journal={id:"jrn_"+(++seq).toString(16).padStart(4,"0"),lines,memo,idemKey,reversalOf:opts.reversalOf||null,reversedBy:null};
+  for(const l of lines)signed[l.account]+=(l.debit||0)-(l.credit||0);
+  journals.push(journal);idemRegistry.set(idemKey,{payload:pk,journal});
+  log("journal_posted",journal.id+" "+memo);return{journal,duplicate:false};
+}
+function reverse(journal){
+  if(journal.reversedBy)throw new Error("already reversed");
+  if(journal.reversalOf)throw new Error("cannot reverse a reversal");
+  const mirror=journal.lines.map(l=>({account:l.account,debit:l.credit||0,credit:l.debit||0}));
+  const r=post(mirror,"rev-"+journal.id+"-"+Date.now(),"reversal of "+journal.id,{reversalOf:journal.id});
+  journal.reversedBy=r.journal.id;log("journal_reversed",journal.id+" -> "+r.journal.id);return r.journal;
+}
+function prove(){
+  const recomputed={};for(const id in accounts)recomputed[id]=0;
+  for(const j of journals)for(const l of j.lines)recomputed[l.account]+=(l.debit||0)-(l.credit||0);
+  const drift=Object.keys(accounts).filter(id=>recomputed[id]!==signed[id]);
+  const trial=Object.values(recomputed).reduce((s,v)=>s+v,0);
+  return{journals:journals.length,trial,drift,ok:drift.length===0&&trial===0};
+}
+// Seed
+openAccount("cash:bank","asset");openAccount("equity:capital","equity");
+openAccount("wallet:asha","liability");openAccount("wallet:ravi","liability");
+openAccount("revenue:fees","revenue");
+post([{account:"cash:bank",debit:1000000},{account:"equity:capital",credit:1000000}],"seed","opening capital");
+post([{account:"cash:bank",debit:50000},{account:"wallet:asha",credit:50000}],"topup-1","UPI top-up");
+// UI
+const $=id=>document.getElementById(id);
+const fmt=m=>"Rs "+(m/100).toLocaleString("en-IN",{minimumFractionDigits:2});
+function newKey(){$("idem").value="pay-"+Math.random().toString(36).slice(2,8);}
+newKey();
+for(const id of["wallet:asha","wallet:ravi"]){$("from").add(new Option(id,id));$("to").add(new Option(id,id));}
+$("to").value="wallet:ravi";
+let activeHold=null;
+function render(){
+  $("accounts").innerHTML=Object.keys(accounts).map(id=>{const b=balance(id);
+    return "<tr><td class='mono'>"+id+"</td><td>"+accounts[id].type+"</td><td class='num'>"+fmt(b.posted)+"</td><td class='num'>"+fmt(b.held)+"</td><td class='num'><strong>"+fmt(b.available)+"</strong></td></tr>";}).join("");
+  $("kJournals").textContent=journals.length;
+  $("kTrial").textContent=Object.values(signed).reduce((s,v)=>s+v,0);
+  $("kHeld").textContent=fmt(Object.keys(accounts).reduce((s,id)=>s+held(id),0));
+  $("kAudit").textContent=audit.length;
+  $("journalList").innerHTML=journals.slice().reverse().map(j=>{
+    const lines=j.lines.map(l=>"<tr><td class='mono'>"+l.account+"</td><td class='num'>"+(l.debit?fmt(l.debit):"")+"</td><td class='num'>"+(l.credit?fmt(l.credit):"")+"</td></tr>").join("");
+    const canReverse=!j.reversedBy&&!j.reversalOf;
+    return "<div class='journal'><div class='head'><span class='mono'><strong>"+j.id+"</strong> "+j.memo+(j.reversalOf?" <span class='muted'>(reverses "+j.reversalOf+")</span>":"")+(j.reversedBy?" <span class='muted'>(reversed by "+j.reversedBy+")</span>":"")+"</span>"+
+      (canReverse?"<button class='ghost small' data-rev='"+j.id+"'>Reverse</button>":"")+"</div>"+
+      "<table><thead><tr><th>Account</th><th class='num'>Debit</th><th class='num'>Credit</th></tr></thead><tbody>"+lines+"</tbody></table></div>";
+  }).join("");
+  document.querySelectorAll("[data-rev]").forEach(btn=>btn.onclick=()=>{
+    try{reverse(journals.find(j=>j.id===btn.dataset.rev));}catch(e){$("postMsg").innerHTML="<span class='err'>"+e.message+"</span>";}
+    render();});
+  $("auditLog").innerHTML=audit.slice(-12).map(a=>"#"+a.seq+" "+a.event+" "+a.detail).join("\n");
+}
+function transferLines(){
+  const amount=Math.round(parseFloat($("amount").value)*100);
+  const fee=Math.floor(amount*parseFloat($("fee").value)/100);
+  const lines=[{account:$("from").value,debit:amount},{account:$("to").value,credit:amount-fee}];
+  if(fee>0)lines.push({account:"revenue:fees",credit:fee});
+  return lines;
+}
+function doPost(){
+  try{const r=post(transferLines(),$("idem").value,"transfer "+$("from").value+" -> "+$("to").value);
+    $("postMsg").innerHTML=r.duplicate
+      ?"<span class='ok'>Duplicate suppressed:</span> key already posted as "+r.journal.id+" — balances unchanged."
+      :"<span class='ok'>Posted</span> "+r.journal.id+" (balanced, debits = credits).";
+  }catch(e){$("postMsg").innerHTML="<span class='err'>Rejected:</span> "+e.message;}
+  render();
+}
+$("postBtn").onclick=doPost;$("retryBtn").onclick=doPost;$("newKeyBtn").onclick=newKey;
+$("holdBtn").onclick=()=>{
+  const amount=Math.round(parseFloat($("holdAmt").value)*100);
+  const b=balance("wallet:asha");
+  if(amount>b.available){$("holdMsg").innerHTML="<span class='err'>Rejected:</span> hold "+fmt(amount)+" exceeds available "+fmt(b.available);return;}
+  activeHold={id:"hold_"+Math.random().toString(36).slice(2,8),account:"wallet:asha",amount,remaining:amount,status:"active"};
+  holds.push(activeHold);log("hold_placed",activeHold.id+" "+fmt(amount));
+  $("holdMsg").innerHTML="<span class='ok'>Hold placed</span> "+activeHold.id+": posted unchanged, available reduced.";render();
+};
+$("captureBtn").onclick=()=>{
+  if(!activeHold||activeHold.status!=="active"){$("holdMsg").textContent="No active hold.";return;}
+  const amount=Math.round(parseFloat($("capAmt").value)*100);
+  if(amount>activeHold.remaining){$("holdMsg").innerHTML="<span class='err'>Rejected:</span> capture exceeds hold remainder "+fmt(activeHold.remaining);return;}
+  try{post([{account:"wallet:asha",debit:amount},{account:"wallet:ravi",credit:amount}],
+      "cap-"+activeHold.id+"-"+Date.now(),"capture "+activeHold.id,{holdCredit:["wallet:asha",amount]});
+    activeHold.remaining-=amount;if(activeHold.remaining===0)activeHold.status="captured";
+    log("hold_captured",activeHold.id+" "+fmt(amount));
+    $("holdMsg").innerHTML="<span class='ok'>Captured</span> "+fmt(amount)+" to wallet:ravi; remainder held: "+fmt(activeHold.remaining);
+  }catch(e){$("holdMsg").innerHTML="<span class='err'>Rejected:</span> "+e.message;}
+  render();
+};
+$("releaseBtn").onclick=()=>{
+  if(!activeHold||activeHold.status!=="active"){$("holdMsg").textContent="No active hold.";return;}
+  log("hold_released",activeHold.id);activeHold.remaining=0;activeHold.status="released";
+  $("holdMsg").innerHTML="<span class='ok'>Released.</span> Full posted balance is available again.";render();
+};
+$("proofBtn").onclick=()=>{
+  const p=prove();
+  $("proofOut").innerHTML="journals recomputed: "+p.journals+"\ntrial_balance_sum:   "+p.trial+
+    "\ndrift vs cache:      "+(p.drift.length?p.drift.join(","):"none")+
+    "\nresult:              "+(p.ok?"<span class='ok'>OK — balances proven from journal log</span>":"<span class='err'>DRIFT DETECTED</span>");
+};
+render();
+</script></body></html>
