@@ -87,11 +87,11 @@ class Journal:
 
     @property
     def total_debits(self) -> int:
-        return sum(l.debit for l in self.lines)
+        return sum(line.debit for line in self.lines)
 
     @property
     def total_credits(self) -> int:
-        return sum(l.credit for l in self.lines)
+        return sum(line.credit for line in self.lines)
 
 
 class HoldStatus(Enum):
@@ -153,7 +153,7 @@ class ReconciliationReport:
 
 def _payload_hash(lines, memo, currency, reference) -> str:
     raw = json.dumps(
-        {"lines": [(l.account_id, l.debit, l.credit) for l in lines],
+        {"lines": [(line.account_id, line.debit, line.credit) for line in lines],
          "memo": memo, "currency": currency, "reference": reference},
         sort_keys=True).encode()
     return hashlib.sha256(raw).hexdigest()
@@ -236,8 +236,8 @@ class Ledger:
     def _validate(self, lines, currency, hold_credit):
         if len(lines) < 2:
             raise UnbalancedJournal("a journal needs at least two lines")
-        debits = sum(l.debit for l in lines)
-        credits = sum(l.credit for l in lines)
+        debits = sum(line.debit for line in lines)
+        credits = sum(line.credit for line in lines)
         if debits != credits or debits == 0:
             raise UnbalancedJournal(
                 f"debits {debits} != credits {credits}")
@@ -290,8 +290,8 @@ class Ledger:
                 raise LedgerError(f"already reversed: {journal_id}")
             if original.reversal_of is not None:
                 raise LedgerError("cannot reverse a reversal")
-            mirror = [Line(l.account_id, debit=l.credit, credit=l.debit)
-                      for l in original.lines]
+            mirror = [Line(line.account_id, debit=line.credit, credit=line.debit)
+                      for line in original.lines]
             journal = self.post(
                 mirror, idempotency_key=idempotency_key,
                 memo=memo or f"reversal of {journal_id}",
